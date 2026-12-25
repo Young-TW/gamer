@@ -95,6 +95,8 @@ const TestProbID_t
    TESTPROB_HYDRO_CR_DIFFUSION                 =   23,
    TESTPROB_HYDRO_GRACKLE_TEST                 =   24,
    TESTPROB_HYDRO_PARTICLE_FLAG                =   25,
+   TESTPROB_HYDRO_STAR_FORMATION_THRESHOLD     =   26,
+   TESTPROB_HYDRO_CCSN                         =   50,
    TESTPROB_HYDRO_BARRED_POT                   =   51,
    TESTPROB_HYDRO_JET_ICM_WALL                 =   52,
    TESTPROB_HYDRO_CDM_LSS                      =  100,
@@ -442,7 +444,23 @@ typedef int OptExtPot_t;
 const OptExtPot_t
    EXT_POT_NONE  = 0,
    EXT_POT_FUNC  = 1,
-   EXT_POT_TABLE = 2;
+   EXT_POT_TABLE = 2,
+   EXT_POT_GREP  = 3;
+
+
+// effective GR potential
+typedef int GREP_PresScheme_t;
+const GREP_PresScheme_t
+   GREP_PRES_INDIVCELL = 1,
+   GREP_PRES_BINDATA   = 2;
+
+typedef int GREP_Center_t;
+const GREP_Center_t
+   GREP_CENTER_NONE = 0,
+   GREP_CENTER_BOX  = 1,
+   GREP_CENTER_DENS = 2,
+   GREP_CENTER_POT  = 3,
+   GREP_CENTER_COM  = 4;
 
 
 // different usages of external potential when computing total potential on level Lv
@@ -557,8 +575,34 @@ const GrackleFieldBIdx_t
 // schemes of creating new star particles
 typedef int SF_CreateStarScheme_t;
 const SF_CreateStarScheme_t
-   SF_CREATE_STAR_SCHEME_NONE  = 0,
-   SF_CREATE_STAR_SCHEME_AGORA = 1;
+   SF_CREATE_STAR_SCHEME_NONE       =  0,
+   SF_CREATE_STAR_SCHEME_AGORA      =  1,
+   SF_CREATE_STAR_SCHEME_CUSTOMIZED = -1;
+
+// criteria for creating new star particles
+typedef long SF_CreateStarCriteria_t;
+const SF_CreateStarCriteria_t
+   SF_CREATE_STAR_CRITERIA_NONE                    =   0L,
+   SF_CREATE_STAR_CRITERIA_HIGH_GAS_DENSITY        = ( 1L << 0 ),
+   SF_CREATE_STAR_CRITERIA_LOW_GAS_TEMPERATURE     = ( 1L << 1 ),
+   SF_CREATE_STAR_CRITERIA_UNRESOLVED_JEANS_LENGTH = ( 1L << 2 ),
+   SF_CREATE_STAR_CRITERIA_CONVERGING_GAS_VELOCITY = ( 1L << 3 );   // not implemented yet
+
+// star mass formation rates for creating new star particles
+typedef int SF_CreateStarMassRate_t;
+const SF_CreateStarMassRate_t
+   SF_CREATE_STAR_MASS_RATE_NONE                = 0,
+   SF_CREATE_STAR_MASS_RATE_CONST_EFF_PER_TFF   = 1,
+   SF_CREATE_STAR_MASS_RATE_CONST_DEPLETION_T   = 2,   // not implemented yet
+   SF_CREATE_STAR_MASS_RATE_CONST_RATE          = 3,   // not implemented yet
+   SF_CREATE_STAR_MASS_RATE_MASS_GT_DENS_THRESH = 4;   // not implemented yet
+
+// particle spawning methods for creating new star particles
+typedef int SF_CreateStarParSpawn_t;
+const SF_CreateStarParSpawn_t
+   SF_CREATE_STAR_PAR_SPAWN_NONE                = 0,
+   SF_CREATE_STAR_PAR_SPAWN_STOCHASTIC_MIN_MASS = 1,
+   SF_CREATE_STAR_PAR_SPAWN_DETERMINISTIC       = 2;   // not implemented yet
 #endif
 
 
@@ -581,6 +625,15 @@ const PatchType_t
    PATCH_LEAF_PLUS_MAXNONLEAF = 3;
 
 
+// nuclear EoS interpolation schemes
+#if ( MODEL == HYDRO  &&  EOS == EOS_NUCLEAR )
+typedef int Nuc_IntScheme_t;
+const Nuc_IntScheme_t
+   NUC_INT_LINEAR = 1,
+   NUC_INT_CUBIC  = 2;
+#endif
+
+
 // options in Aux_FindExtrema()
 typedef int ExtremaMode_t;
 const ExtremaMode_t
@@ -601,6 +654,18 @@ const SameInterfaceB_t
    SAME_INTERFACE_B_DEFAULT = -1,
    SAME_INTERFACE_B_NO      = 0,
    SAME_INTERFACE_B_YES     = 1;
+
+
+// leakage source term
+typedef int Leakage_TempScheme_t;
+const Leakage_TempScheme_t
+   LEAK_TEMP_INDCELL = 1,
+   LEAK_TEMP_BINDATA = 2;
+
+typedef int Leakage_Mode_t;
+const Leakage_Mode_t
+   LEAK_MODE_EVOLVE = 1,
+   LEAK_MODE_RECORD = 2;
 
 
 // function pointers
@@ -632,8 +697,15 @@ typedef real (*EoS_DE2S_t)     ( const real Dens, const real Eint, const real Pa
 typedef void (*EoS_GENE_t)     ( const int Mode, real Out[], const real In_Flt[], const int In_Int[],
                                  const double AuxArray_Flt[], const int AuxArray_Int[],
                                  const real *const Table[EOS_NTABLE_MAX] );
-#ifdef COSMIC_RAY
+// declare for Hydro_Con2Dual() even when COSMIC_RAY is disabled
 typedef real (*EoS_CRE2CRP_t)  ( const real E_CR,
+                                 const double AuxArray_Flt[], const int AuxArray_Int[],
+                                 const real *const Table[EOS_NTABLE_MAX] );
+#ifdef COSMIC_RAY
+typedef real (*EoS_GP2GE_t)    ( const real Pres_Gas,
+                                 const double AuxArray_Flt[], const int AuxArray_Int[],
+                                 const real *const Table[EOS_NTABLE_MAX] );
+typedef real (*EoS_GE2GP_t)    ( const real Eint_Gas,
                                  const double AuxArray_Flt[], const int AuxArray_Int[],
                                  const real *const Table[EOS_NTABLE_MAX] );
 #endif

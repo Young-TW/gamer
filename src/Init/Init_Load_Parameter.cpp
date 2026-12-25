@@ -37,6 +37,7 @@ void Init_Load_Parameter()
    ReadPara->Add( "MPI_NRANK_Z",                &MPI_NRank_X[2],                 -1,               NoMin_int,     NoMax_int      );
 // do not check OMP_NTHREAD since it may be reset by Init_ResetParameter()
    ReadPara->Add( "OMP_NTHREAD",                &OMP_NTHREAD,                    -1,               NoMin_int,     NoMax_int      );
+   ReadPara->Add( "INIT_T",                     &INIT_T,                          0.0,             0.0,           NoMax_double   );
 // do not check END_T and END_STEP since they may be reset by test problems or restart
    ReadPara->Add( "END_T",                      &END_T,                          -1.0,             NoMin_double,  NoMax_double   );
    ReadPara->Add( "END_STEP",                   &END_STEP,                       -1L,              NoMin_long,    NoMax_long     );
@@ -242,8 +243,29 @@ void Init_Load_Parameter()
 
 
 // source terms
+#  if ( MODEL == HYDRO )
    ReadPara->Add( "SRC_DELEPTONIZATION",        &SrcTerms.Deleptonization,        false,           Useless_bool,  Useless_bool   );
+   ReadPara->Add( "SRC_DELEP_ENU",              &SrcTerms.Dlep_Enu,               10.0,            0.0,           NoMax_double   );
+   ReadPara->Add( "SRC_DELEP_RHO1",             &SrcTerms.Dlep_Rho1,              3.0e7,           0.0,           NoMax_double   );
+   ReadPara->Add( "SRC_DELEP_RHO2",             &SrcTerms.Dlep_Rho2,              2.0e13,          0.0,           NoMax_double   );
+   ReadPara->Add( "SRC_DELEP_YE1",              &SrcTerms.Dlep_Ye1,               0.5,             0.0,           NoMax_double   );
+   ReadPara->Add( "SRC_DELEP_YE2",              &SrcTerms.Dlep_Ye2,               0.278,           0.0,           NoMax_double   );
+   ReadPara->Add( "SRC_DELEP_YEC",              &SrcTerms.Dlep_Yec,               0.035,           0.0,           NoMax_double   );
+   ReadPara->Add( "SRC_LIGHTBULB",              &SrcTerms.Lightbulb,              false,           Useless_bool,  Useless_bool   );
+   ReadPara->Add( "SRC_LIGHTBULB_LNUE",         &SrcTerms.Lightbulb_Lnue,         1.0e52,          0.0,           NoMax_double   );
+   ReadPara->Add( "SRC_LIGHTBULB_TNUE",         &SrcTerms.Lightbulb_Tnue,         4.0,             0.0,           NoMax_double   );
+   ReadPara->Add( "SRC_LEAKAGE",                &SrcTerms.Leakage,                false,           Useless_bool,  Useless_bool   );
+   ReadPara->Add( "SRC_LEAKAGE_NRADIUS",        &SrcTerms.Leakage_NRadius,        768,             2,             NoMax_int      );
+   ReadPara->Add( "SRC_LEAKAGE_NTHETA",         &SrcTerms.Leakage_NTheta,         1,               1,             NoMax_int      );
+   ReadPara->Add( "SRC_LEAKAGE_NPHI",           &SrcTerms.Leakage_NPhi,           1,               1,             NoMax_int      );
+   ReadPara->Add( "SRC_LEAKAGE_BINSIZE_RADIUS", &SrcTerms.Leakage_BinSize_Radius, 1.0e5,           Eps_double,    NoMax_double   );
+   ReadPara->Add( "SRC_LEAKAGE_RADIUSMAX",      &SrcTerms.Leakage_RadiusMax,      3.0e8,           Eps_double,    NoMax_double   );
+   ReadPara->Add( "SRC_LEAKAGE_RADIUSMIN_LOG",  &SrcTerms.Leakage_RadiusMin_Log,  3.0e7,           Eps_double,    NoMax_double   );
+   ReadPara->Add( "SRC_LEAKAGE_NUHEAT",         &SrcTerms.Leakage_NuHeat,         true,            Useless_bool,  Useless_bool   );
+   ReadPara->Add( "SRC_LEAKAGE_NUHEAT_FAC",     &SrcTerms.Leakage_NuHeat_Fac,     1.0,             0.0,           NoMax_double   );
+   ReadPara->Add( "SRC_LEAKAGE_OPT_TEMP",       &SrcTerms.Leakage_Opt_Temp, LEAK_TEMP_BINDATA, LEAK_TEMP_INDCELL, LEAK_TEMP_BINDATA );
    ReadPara->Add( "SRC_EXACTCOOLING",           &SrcTerms.ExactCooling,           false,           Useless_bool,  Useless_bool   );
+#  endif // #if ( MODEL == HYDRO )
 #  ifdef EXACT_COOLING
    ReadPara->Add( "SRC_EC_TEF_N",               &SrcTerms.EC_TEF_N,               1501,            1,             NoMax_int      );
    ReadPara->Add( "SRC_EC_DTCOEF",              &SrcTerms.EC_dtCoef,             -1.0,             NoMin_double,  NoMax_double   );
@@ -284,13 +306,18 @@ void Init_Load_Parameter()
 
 // star formation
 #  ifdef STAR_FORMATION
-   ReadPara->Add( "SF_CREATE_STAR_SCHEME",         &SF_CREATE_STAR_SCHEME,         0,              0,             1              );
+   ReadPara->Add( "SF_CREATE_STAR_SCHEME",         &SF_CREATE_STAR_SCHEME,         0,             -1,             1              );
+   ReadPara->Add( "SF_CREATE_STAR_CRITERIA",       &SF_CREATE_STAR_CRITERIA,      -1L,             NoMin_long,    NoMax_long     );
+   ReadPara->Add( "SF_CREATE_STAR_MASS_RATE",      &SF_CREATE_STAR_MASS_RATE,     -1,              NoMin_int,     1              );
+   ReadPara->Add( "SF_CREATE_STAR_PAR_SPAWN",      &SF_CREATE_STAR_PAR_SPAWN,     -1,              NoMin_int,     1              );
    ReadPara->Add( "SF_CREATE_STAR_RSEED",          &SF_CREATE_STAR_RSEED,          123,            0,             NoMax_int      );
 // do not check SF_CREATE_STAR_DET_RANDOM since its default depends on the makefile option BITWISE_REPRODUCIBILITY
    ReadPara->Add( "SF_CREATE_STAR_DET_RANDOM",     &SF_CREATE_STAR_DET_RANDOM,    -1,              NoMin_int,     NoMax_int      );
    ReadPara->Add( "SF_CREATE_STAR_MIN_LEVEL",      &SF_CREATE_STAR_MIN_LEVEL,      0,              NoMin_int,     TOP_LEVEL      );
    ReadPara->Add( "SF_CREATE_STAR_MIN_GAS_DENS",   &SF_CREATE_STAR_MIN_GAS_DENS,   1.0e1,          0.0,           NoMax_double   );
-   ReadPara->Add( "SF_CREATE_STAR_MASS_EFF",       &SF_CREATE_STAR_MASS_EFF,       1.0e-2,         Eps_double,    1.0            );
+   ReadPara->Add( "SF_CREATE_STAR_MAX_GAS_TEMP",   &SF_CREATE_STAR_MAX_GAS_TEMP,   1.0e4,          0.0,           NoMax_double   );
+   ReadPara->Add( "SF_CREATE_STAR_MAX_GAS_JEANSL", &SF_CREATE_STAR_MAX_GAS_JEANSL, 1.0,            0.0,           NoMax_double   );
+   ReadPara->Add( "SF_CREATE_STAR_MASS_EFF",       &SF_CREATE_STAR_MASS_EFF,       1.0e-2,         Eps_double,    NoMax_double   );
    ReadPara->Add( "SF_CREATE_STAR_MIN_STAR_MASS",  &SF_CREATE_STAR_MIN_STAR_MASS,  0.0,            0.0,           NoMax_double   );
    ReadPara->Add( "SF_CREATE_STAR_MAX_STAR_MFRAC", &SF_CREATE_STAR_MAX_STAR_MFRAC, 0.5,            Eps_double,    1.0            );
 #  endif
@@ -330,6 +357,11 @@ void Init_Load_Parameter()
    ReadPara->Add( "ISO_TEMP",                   &ISO_TEMP,                       -1.0,             Eps_double,    NoMax_double   );
 #  else
    ReadPara->Add( "ISO_TEMP",                   &ISO_TEMP,                       __DBL_MAX__,      NoMin_double,  NoMax_double   );
+#  endif
+#  if ( EOS == EOS_NUCLEAR )
+   ReadPara->Add( "NUC_TABLE",                   NUC_TABLE,                       Useless_str,     Useless_str,   Useless_str    );
+   ReadPara->Add( "NUC_INT_SCHEME_MAIN",        &NUC_INT_SCHEME_MAIN,             1,               1,             2              );
+   ReadPara->Add( "NUC_INT_SCHEME_AUX",         &NUC_INT_SCHEME_AUX,              1,               1,             2              );
 #  endif
    ReadPara->Add( "MINMOD_COEFF",               &MINMOD_COEFF,                    1.5,             1.0,           2.0            );
    ReadPara->Add( "MINMOD_MAX_ITER",            &MINMOD_MAX_ITER,                   0,               0,           NoMax_int      );
@@ -427,7 +459,7 @@ void Init_Load_Parameter()
    ReadPara->Add( "OPT__GRA_P5_GRADIENT",       &OPT__GRA_P5_GRADIENT,            false,           Useless_bool,  Useless_bool   );
    ReadPara->Add( "OPT__SELF_GRAVITY",          &OPT__SELF_GRAVITY,               true,            Useless_bool,  Useless_bool   );
    ReadPara->Add( "OPT__EXT_ACC",               &OPT__EXT_ACC,                    0,               0,             1              );
-   ReadPara->Add( "OPT__EXT_POT",               &OPT__EXT_POT,                    0,               0,             2              );
+   ReadPara->Add( "OPT__EXT_POT",               &OPT__EXT_POT,                    0,               0,             3              );
 // do not check the parameters of external potential table here --> do it in Init_LoadExtPotTable()
    ReadPara->Add( "EXT_POT_TABLE_NAME",          EXT_POT_TABLE_NAME,              NoDef_str,       Useless_str,   Useless_str    );
    ReadPara->Add( "EXT_POT_TABLE_NPOINT_X",     &EXT_POT_TABLE_NPOINT[0],        -1,               NoMin_int,     NoMax_int      );
@@ -442,6 +474,16 @@ void Init_Load_Parameter()
 // fix EXT_POT_TABLE_FLOAT8 to -1 for now since this option is not supported yet
    ReadPara->Add( "EXT_POT_TABLE_FLOAT8",       &EXT_POT_TABLE_FLOAT8,           -1,              -1,            -1              );
    ReadPara->Add( "OPT__GRAVITY_EXTRA_MASS",    &OPT__GRAVITY_EXTRA_MASS,         false,           Useless_bool,  Useless_bool   );
+#  ifdef GREP
+   ReadPara->Add( "GREP_CENTER_METHOD",         &GREP_CENTER_METHOD,           GREP_CENTER_POT, GREP_CENTER_BOX, GREP_CENTER_COM );
+   ReadPara->Add( "GREP_MAXITER",               &GREP_MAXITER,                    1000,            100,           NoMax_int      );
+   ReadPara->Add( "GREP_LOGBIN",                &GREP_LOGBIN,                     true,            Useless_bool,  Useless_bool   );
+   ReadPara->Add( "GREP_LOGBINRATIO",           &GREP_LOGBINRATIO,                1.25,            1.0,           NoMax_double   );
+   ReadPara->Add( "GREP_MAXRADIUS",             &GREP_MAXRADIUS,                 -1.0,             NoMin_double,  NoMax_double   );
+   ReadPara->Add( "GREP_MINBINSIZE",            &GREP_MINBINSIZE,                -1.0,             NoMin_double,  NoMax_double   );
+   ReadPara->Add( "GREP_OPT_FIXUP",             &GREP_OPT_FIXUP,                  true,            Useless_bool,  Useless_bool   );
+   ReadPara->Add( "GREP_OPT_PRES",              &GREP_OPT_PRES,        GREP_PRES_BINDATA, GREP_PRES_INDIVCELL, GREP_PRES_BINDATA );
+#  endif
 #  endif // #ifdef GRAVITY
 
 
@@ -549,6 +591,9 @@ void Init_Load_Parameter()
 #  endif
 #  ifdef PARTICLE
    ReadPara->Add( "OPT__OUTPUT_PAR_DENS",       &OPT__OUTPUT_PAR_DENS,            PAR_OUTPUT_DENS_PAR_ONLY, 0,    2              );
+#  ifdef GRAVITY
+   ReadPara->Add( "OPT__OUTPUT_PAR_POT",        &OPT__OUTPUT_PAR_POT,             false,           Useless_bool,  Useless_bool   );
+#  endif
 #  endif
 #  if ( MODEL == HYDRO )
    ReadPara->Add( "OPT__OUTPUT_PRES",           &OPT__OUTPUT_PRES,                false,           Useless_bool,  Useless_bool   );
@@ -571,7 +616,15 @@ void Init_Load_Parameter()
    ReadPara->Add( "OPT__OUTPUT_GRACKLE_MU",     &OPT__OUTPUT_GRACKLE_MU,          false,           Useless_bool,  Useless_bool   );
    ReadPara->Add( "OPT__OUTPUT_GRACKLE_TCOOL",  &OPT__OUTPUT_GRACKLE_TCOOL,       false,           Useless_bool,  Useless_bool   );
 #  endif
+#  ifdef DUAL_ENERGY
+   ReadPara->Add( "OPT__OUTPUT_DUAL_STATUS",    &OPT__OUTPUT_DUAL_STATUS,         false,           Useless_bool,  Useless_bool   );
+#  endif
 #  endif // #if ( MODEL == HYDRO )
+#  if ( MODEL == ELBDM )
+   ReadPara->Add( "OPT__OUTPUT_ELBDM_VEL",      &OPT__OUTPUT_ELBDM_VEL,           false,           Useless_bool,  Useless_bool   );
+   ReadPara->Add( "OPT__OUTPUT_ELBDM_Q_POT",    &OPT__OUTPUT_ELBDM_Q_POT,         false,           Useless_bool,  Useless_bool   );
+   ReadPara->Add( "OPT__OUTPUT_ELBDM_Q_STRESS", &OPT__OUTPUT_ELBDM_Q_STRESS,      false,           Useless_bool,  Useless_bool   );
+#  endif
    ReadPara->Add( "OPT__OUTPUT_USER_FIELD",     &OPT__OUTPUT_USER_FIELD,          false,           Useless_bool,  Useless_bool   );
    ReadPara->Add( "OPT__OUTPUT_MODE",           &OPT__OUTPUT_MODE,               -1,               1,             3              );
    ReadPara->Add( "OPT__OUTPUT_RESTART",        &OPT__OUTPUT_RESTART,             false,           Useless_bool,  Useless_bool   );

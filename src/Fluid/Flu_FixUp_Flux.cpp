@@ -163,7 +163,7 @@ void Flu_FixUp_Flux( const int lv, const long TVar )
 
 //             calculate the internal energy density and pressure
 #              if ( MODEL == HYDRO  &&  !defined BAROTROPIC_EOS  &&  !defined SRHD )
-               real Eint, Pres;
+               real Eint, Pres;  // both should exclude cosmic-ray contributions to better identify unphysical gas properties
                real *ForEint = CorrVal;
 
 //###EXPERIMENTAL: (does not work well and thus has been disabled for now)
@@ -198,11 +198,13 @@ void Flu_FixUp_Flux( const int lv, const long TVar )
                const real Emag = NULL_REAL;
 #              endif
 
-//             when adopting the dual-energy formalism, we must determine to use Hydro_Con2Eint() or Hydro_DensDual2Pres()
+//             when adopting the dual-energy formalism, we must determine whether to use Hydro_Con2Eint() or Hydro_DensDual2Pres()
 //             since the fluid variables stored in CorrVal[] may not be fully consistent
 //             --> because they have not been corrected by Hydro_DualEnergyFix()
 //             --> also note that currently we adopt Hydro_DensDual2Pres() for DE_UPDATED_BY_MIN_PRES
 //             --> consistency among all dual-energy related variables will be ensured after determining Eint
+
+//             note that Pres and Eint should both exclude cosmic-ray contributions
 #              if ( DUAL_ENERGY == DE_ENPY )
                if ( *DE_StatusPtr1D == DE_UPDATED_BY_ETOT  ||  *DE_StatusPtr1D == DE_UPDATED_BY_ETOT_GRA )
 #              endif
@@ -212,14 +214,26 @@ void Flu_FixUp_Flux( const int lv, const long TVar )
                                          EoS_DensEint2Pres_CPUPtr, EoS_GuessHTilde_CPUPtr, EoS_HTilde2Temp_CPUPtr,
                                          EoS_AuxArray_Flt, EoS_AuxArray_Int, h_EoS_Table,
                                          &Eint );
+//                exclude cosmic-ray contributions
+#                 ifdef COSMIC_RAY
+                  Eint -= ForEint[CRAY];
+                  Pres -= EoS_CREint2CRPres_CPUPtr( ForEint[CRAY], EoS_AuxArray_Flt, EoS_AuxArray_Int, h_EoS_Table );
+#                 endif
                }
 
 #              if ( DUAL_ENERGY == DE_ENPY )
                else
                {
+//                Hydro_DensDual2Pres() returns gas pressure without cosmic rays
                   Pres = Hydro_DensDual2Pres( ForEint[DENS], ForEint[DUAL], EoS_AuxArray_Flt[1], CheckMinPres_No, NULL_REAL );
-//                DE_ENPY only supports EOS_GAMMA, which does not involve passive scalars
+#                 if   ( EOS == EOS_GAMMA )
+//                EOS_GAMMA does not involve passive scalars
                   Eint = EoS_DensPres2Eint_CPUPtr( ForEint[DENS], Pres, NULL, EoS_AuxArray_Flt, EoS_AuxArray_Int, h_EoS_Table );
+#                 elif ( EOS == EOS_COSMIC_RAY )
+                  Eint = EoS_GasPres2GasEint_CPUPtr( Pres, EoS_AuxArray_Flt, EoS_AuxArray_Int, h_EoS_Table );
+#                 else
+#                 error : ERROR : unsupported EoS !!
+#                 endif
                }
 #              endif
 
@@ -303,19 +317,52 @@ void Flu_FixUp_Flux( const int lv, const long TVar )
 
 //                for barotropic EoS, do not apply flux correction at all
 #                 ifdef BAROTROPIC_EOS
+
                   CorrVal[ENGY] = *FluidPtr1D[ENGY];  // just set to the input value
 
 #                 else
+
+//                add cosmic-ray energy back for Hydro_ConEint2Etot()
+#                 ifdef COSMIC_RAY
+                  Eint += CorrVal[CRAY];
+#                 endif
                   CorrVal[ENGY] = Hydro_ConEint2Etot( CorrVal[DENS], CorrVal[MOMX], CorrVal[MOMY], CorrVal[MOMZ], Eint, Emag );
 #                 if   ( DUAL_ENERGY == DE_ENPY )
-//                DE_ENPY only supports EOS_GAMMA, which does not involve passive scalars
-                  CorrVal[DUAL] = Hydro_DensPres2Dual( CorrVal[DENS],
-                                                       EoS_DensEint2Pres_CPUPtr(CorrVal[DENS],Eint,NULL,
-                                                       EoS_AuxArray_Flt,EoS_AuxArray_Int,h_EoS_Table),
-                                                       EoS_AuxArray_Flt[1] );
+//                assuming the variables "Eint" and "Pres" remain consistent with each other
+//                --> note that Pres has excluded cosmic-ray pressure
+                  CorrVal[DUAL] = Hydro_DensPres2Dual( CorrVal[DENS], Pres, EoS_AuxArray_Flt[1] );
 #                 elif ( DUAL_ENERGY == DE_EINT )
 #                 error : DE_EINT is NOT supported yet !!
 #                 endif // DUAL_ENERGY
+
+#                 if ( EOS == EOS_NUCLEAR  &&  NUC_TABLE_MODE == NUC_TABLE_MODE_TEMP )
+                  const bool CheckMinTemp_No = false;
+                  CorrVal[TEMP_IG] = Hydro_Con2Temp( CorrVal[DENS],
+                                                     CorrVal[MOMX], CorrVal[MOMY], CorrVal[MOMZ],
+                                                     CorrVal[ENGY], CorrVal+NCOMP_FLUID,
+                                                     CheckMinTemp_No, NULL_REAL, PassiveFloorMask, Emag,
+                                                     EoS_DensEint2Temp_CPUPtr,
+                                                     EoS_GuessHTilde_CPUPtr, EoS_HTilde2Temp_CPUPtr,
+                                                     EoS_AuxArray_Flt, EoS_AuxArray_Int, h_EoS_Table );
+
+//                check output temperature initial guess
+#                 ifdef GAMER_DEBUG
+                  if (  Hydro_IsUnphysical_Single( CorrVal[TEMP_IG], "output temperature initial guess",
+                                                   (real)0.0, __FLT_MAX__, ERROR_INFO, UNPHY_VERBOSE )  )
+                  {
+                     Aux_Message( stderr, "Fluid: " );
+                     for (int v=0; v<NCOMP_TOTAL; v++)   Aux_Message( stderr, " [%d]=%14.7e", v, CorrVal[v] );
+                     Aux_Message( stderr, "\n" );
+
+#                    ifdef MHD
+                     Aux_Message( stderr, "Emag: %14.7e\n", Emag );
+#                    endif
+
+                     MPI_Exit();
+                  }
+#                 endif // #ifdef GAMER_DEBUG
+
+#                 endif // if ( EOS == EOS_NUCLEAR  &&  NUC_TABLE_MODE == NUC_TABLE_MODE_TEMP )
 
 #                 endif // #ifdef BAROTROPIC_EOS ... else ...
 
